@@ -1,0 +1,21 @@
+(function(root,factory){if(typeof module==='object')module.exports=factory();else root.Derby=factory()})(globalThis,()=>{
+const targets=[{x:82,y:110,r:38,points:4},{x:180,y:72,r:23,points:9},{x:278,y:110,r:30,points:6}];
+const palette=['#e77a83','#4a9fbb','#a48bd4','#e8ac52','#6daa8e','#dc8ebd','#718cd0','#a6ac54','#dd9064','#5eb5b5','#a67561','#7c9bc5'];
+const random=(n=12)=>Array.from(globalThis.crypto.getRandomValues(new Uint8Array(n)),v=>v.toString(16).padStart(2,'0')).join('');
+const error=(msg)=>{throw new Error(msg)};
+const clean=(s,n)=>String(s??'').trim().replace(/\s+/g,' ').slice(0,n);
+function shot(dx,dy,ms){if(![dx,dy,ms].every(Number.isFinite)||dy>-20||Math.abs(dx)>360||dy< -420||ms<25||ms>2500)error('Desliza la pelota hacia arriba.');const boost=2.05+Math.min(.4,Math.max(0,(-dy/ms)*.25));const x=180+dx*boost,y=365+dy*boost;const t=targets.find(t=>Math.hypot(x-t.x,y-t.y)<=t.r);return {x,y,points:t?.points||0,hit:t?.points||0}}
+class Room{
+ constructor(code,title,capacity,duration){this.code=code;this.title=clean(title,45)||'La gran carrera de gateo';this.capacity=capacity;this.duration=duration;this.host=random(24);this.players=[];this.round=1;this.phase='lobby';this.start=0;this.end=0;this.winners=[];this.touched=Date.now()}
+ auth(key){if(key!==this.host)error('Acceso reservado al anfitrión.')}
+ join(name,token,bot=false){let p=this.players.find(p=>p.token===token);if(p)return p;if(this.phase!=='lobby')error('La carrera ya comenzó. Espera la próxima ronda.');if(this.players.length>=this.capacity)error('La sala está llena.');name=clean(name,22);if(!name)error('Escribe tu nombre.');if(this.players.some(p=>p.name.toLowerCase()===name.toLowerCase()))error('Ese nombre ya está ocupado.');p={id:random(6),token:random(24),name,color:palette[this.players.length%palette.length],score:0,shots:0,wins:0,total:0,last:0,next:0,bot};this.players.push(p);return p}
+ startRace(now=Date.now()){if(this.phase!=='lobby'||this.players.length<2)error('Necesitas al menos dos participantes.');this.phase='countdown';this.start=now+3000;this.end=this.start+this.duration*1000;this.winners=[];for(const p of this.players){p.score=0;p.shots=0;p.last=0;p.next=this.start+850+Math.random()*900}}
+ finish(now){this.phase='finished';this.end=now;const top=Math.max(...this.players.map(p=>p.score));this.winners=this.players.filter(p=>p.score===top).map(p=>p.id);for(const p of this.players){p.total+=p.score;if(this.winners.includes(p.id))p.wins++}}
+ tick(now=Date.now()){if(this.phase==='countdown'&&now>=this.start)this.phase='racing';if(this.phase!=='racing')return;if(now>=this.end){this.finish(now);return}for(const p of this.players){if(p.bot&&now>=p.next){p.next=now+1000+Math.random()*1000;p.shots++;p.score=Math.min(100,p.score+[0,4,4,6,6,9][Math.floor(Math.random()*6)]);if(p.score===100){this.finish(now);return}}}}
+ shoot(token,dx,dy,ms,round,now=Date.now()){this.tick(now);const p=this.players.find(p=>p.token===token&&!p.bot);if(!p)error('Vuelve a ingresar a la sala.');if(this.phase!=='racing'||round!==this.round)error('La carrera no está activa.');if(now-p.last<850)error('Espera a que regrese la pelota.');const result=shot(dx,dy,ms);p.last=now;p.shots++;p.score=Math.min(100,p.score+result.points);if(p.score===100)this.finish(now);return {...result,score:p.score}}
+ reset(clear=false){if(this.phase==='racing'||this.phase==='countdown')error('Primero termina la carrera.');this.phase='lobby';this.round++;this.start=this.end=0;this.winners=[];if(clear)this.players=[];else for(const p of this.players){p.score=0;p.shots=0;p.last=0}}
+ bots(){for(const name of ['Canela','Nube','Sol','Menta','Luna']){if(this.players.length>=this.capacity)break;if(!this.players.some(p=>p.name===`Bebé ${name}`))this.join(`Bebé ${name}`,null,true)}}
+ remove(id){if(this.phase!=='lobby')error('Solo puedes retirar participantes en la sala de espera.');this.players=this.players.filter(p=>p.id!==id)}
+ state(token,now=Date.now()){this.tick(now);return {code:this.code,title:this.title,capacity:this.capacity,duration:this.duration,phase:this.phase,round:this.round,start:this.start,end:this.end,now,winners:this.winners,me:this.players.find(p=>p.token===token)?.id||null,players:this.players.map(({token,last,next,...p})=>p)}}
+}
+return {Room,targets,shot,random};});
